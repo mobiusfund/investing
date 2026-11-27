@@ -1,5 +1,5 @@
 info = '''
-simst - Sim Strat, version 1.8.4
+simst - Sim Strat, version 1.8.5
 Copyright © Mobius Fund
 Author: Jake Fan, jake@mobius.fund
 License: The MIT License
@@ -29,6 +29,7 @@ Environment variables:
         # replace const.py
         SIMST_PNL_DIR
         SIMST_VALI_TAKE
+        SIMST_START_ALPHA
         SIMST_CLIP_OUTLIERS
         SIMST_CLIP_DEFAULT
         SIMST_RISK_INIT_DTAO
@@ -199,10 +200,14 @@ def initfund(self):
 
 def fadaily(self, date, a):
     bn, fi = self.db[a], self.fi
+    bn = bn[bn['date'] == date]
+    if not a:
+        aa = bn.groupby('netuid')['alpha_out'].max()
+        nn = aa[aa > self.start_alpha].index
+    else: nn = bn['netuid'].unique()
     fa = pd.DataFrame(columns=[*kk, 'block', 'netuid', 'init', 'fund', 'alloc'])
     for _, di in fi[(fi['date'] == date) & (fi['a'] == a)].iterrows():
-        strat = eval(di['strat'])
-        strat = {k:strat[k] for k in strat if k and k in bn[bn['date'] == date]['netuid'].values}
+        strat = {k:v for k,v in eval(di['strat']).items() if k and k in nn}
         if not a: strat = {k:v for k,v in strat.items() if v > 0}
         strat[a and ''] = 1 - sum([abs(v) for v in strat.values()])
         for n in strat: fa.loc[len(fa)] = *di[kb], n, *di[['init', 'fund']], strat[n]
@@ -232,7 +237,7 @@ def pldaily(self, date, a=0):
         blocks.iat[0] = dd['block'].iat[0] - block0
         dd.loc[dd['emission'].isna(), 'emission'] = 0
         dd.loc[dd['weight'].isna() | (dd['weight'] == 0), 'weight'] = 1e18
-        bbdiv = list(dd['emission'] * (1 - self.vali_take) * blocks / (dd['tempo'] + 1) / dd['weight'])
+        bbdiv = list(dd['emission'] * (1 - self.vali_take) * blocks / (dd['tempo'] + 1) / (dd['weight'] + alpha0))
         alpha = [alpha0 * (1 + bbdiv[0])]
         for i in range(1, len(dd)): alpha.append(alpha[i-1] * (1 + bbdiv[i]))
         alpha0k[key] = alpha0
@@ -540,7 +545,7 @@ def args():
     parser.add_argument('-f', '--fund', default=0, type=float)
     parser.add_argument('-e', '--end', default='')
     parser.add_argument('-c', '--clip', default=-1, type=int)
-    parser.add_argument('-w', '--win', default=0, type=int)
+    parser.add_argument('-w', '--win', default=-1, type=int)
     parser.add_argument('-h', '--help', action='store_true')
 
     try: a = parser.parse_args()
@@ -556,7 +561,7 @@ def main():
     sim = SimSt(pd.read_csv(csv))
     if fund: sim.fi['fund'] = fund
     if clip >= 0: sim.clip_outliers = clip
-    if win >= 0: sim.win_size = [win] * an
+    if win >= 0: sim.win_size = {a:win for a in [*range(an), 9]}
     if end:
         sim.db[:an] = [bn[bn['date'] <= end] if len(bn) else bn for bn in sim.db[:an]]
     dates = sorted(set([d for bn in sim.db[:an] if len(bn) for d in bn['date'].values]))
@@ -603,6 +608,7 @@ SimSt.scappend = scappend
 SimSt.no_fetch = bool(os.getenv('SIMST_NO_FETCH', False))
 SimSt.pnl_dir = os.getenv('SIMST_PNL_DIR', PNL_DIR)
 SimSt.vali_take = float(os.getenv('SIMST_VALI_TAKE', VALI_TAKE))
+SimSt.start_alpha = float(os.getenv('SIMST_START_ALPHA', START_ALPHA))
 SimSt.clip_outliers = int(os.getenv('SIMST_CLIP_OUTLIERS', CLIP_OUTLIERS))
 SimSt.clip_default = int(os.getenv('SIMST_CLIP_DEFAULT', CLIP_DEFAULT))
 SimSt.risk_init = {}
