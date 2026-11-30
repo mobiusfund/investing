@@ -1,5 +1,5 @@
 info = '''
-simst - Sim Strat, version 1.8.5
+simst - Sim Strat, version 1.8.6
 Copyright © Mobius Fund
 Author: Jake Fan, jake@mobius.fund
 License: The MIT License
@@ -200,11 +200,10 @@ def initfund(self):
 
 def fadaily(self, date, a):
     bn, fi = self.db[a], self.fi
-    bn = bn[bn['date'] == date]
     if not a:
-        aa = bn.groupby('netuid')['alpha_out'].max()
+        aa = bn[bn['date'] == date].groupby('netuid')['alpha_out'].min()
         nn = aa[aa > self.start_alpha].index
-    else: nn = bn['netuid'].unique()
+    else: nn = bn[bn['date'] == date]['netuid'].unique()
     fa = pd.DataFrame(columns=[*kk, 'block', 'netuid', 'init', 'fund', 'alloc'])
     for _, di in fi[(fi['date'] == date) & (fi['a'] == a)].iterrows():
         strat = {k:v for k,v in eval(di['strat']).items() if k and k in nn}
